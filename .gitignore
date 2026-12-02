@@ -17,5 +17,6 @@ __pycache__/
 .env
 .env.*
 /.cache/huggingface/
+/.cache/sharp-studio/
 /frontend/node_modules/
 /frontend/dist/

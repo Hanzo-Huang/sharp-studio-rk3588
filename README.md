@@ -12,13 +12,11 @@
 
 ## Quick start on RK3588
 
-Use an ARM64 RK3588 board with a working RKNPU driver, Python 3.11 or 3.12, and [Node.js 22](https://nodejs.org/en/download). The app is distributed as source. The compiled encoders and CPU decoder weights are available on [Hugging Face](https://huggingface.co/HanzoHuang/sharp-studio-rk3588) and take about **1.47 GB** on disk. Review the [Apple research model terms](LICENSE_MODEL) before downloading.
-
-### Install the app
+Use an ARM64 RK3588 board with a working RKNPU driver, Python 3.11 or 3.12 with venv support, and [Node.js 22 or newer](https://nodejs.org/en/download). The first run downloads about **1.47 GB** of model files from [Hugging Face](https://huggingface.co/HanzoHuang/sharp-studio-rk3588). Review the [Apple research model terms](LICENSE_MODEL) before running the script.
 
 ```bash
 sudo apt update
-sudo apt install -y ca-certificates curl git libgomp1 python3 python3-venv
+sudo apt install -y ca-certificates curl git libgomp1 python3 python3-venv util-linux
 ```
 
 ```bash
@@ -27,61 +25,10 @@ cd sharp-studio-rk3588
 ```
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+./run.sh
 ```
 
-### Download the models
-
-```bash
-hf download HanzoHuang/sharp-studio-rk3588 --revision v0.1.1 --include 'models/*' --local-dir .
-```
-
-The download goes into `models/` and can resume after an interruption.
-
-### Fetch the pinned ML-SHARP source
-
-```bash
-sharp_rev=aed6527499ef91cba3b54c18d49a870f25947190
-mkdir -p .upstream/ml-sharp
-curl -fsSL --retry 2 "https://codeload.github.com/apple-aiml-research/ml-sharp/tar.gz/$sharp_rev" -o /tmp/ml-sharp-"$sharp_rev".tar.gz
-tar -xzf /tmp/ml-sharp-"$sharp_rev".tar.gz -C .upstream/ml-sharp --strip-components=1
-```
-
-### Build the web UI
-
-```bash
-npm --prefix frontend ci
-npm --prefix frontend run build
-```
-
-```bash
-mkdir -p web/ui
-cp frontend/dist/index.html web/index.html
-cp frontend/dist/ui/* web/ui/
-```
-
-### Fetch the RKNN runtime and start the app
-
-Download the pinned ARM64 RKNN library from Rockchip and verify its checksum before installing it.
-
-```bash
-rknn_rev=2c723177a94fac65cbc036d722907ddbc91980cf
-rknn_url="https://raw.githubusercontent.com/airockchip/rknn-toolkit2/$rknn_rev"
-mkdir -p vendor
-curl -fsSL --retry 2 "$rknn_url/rknpu2/runtime/Linux/librknn_api/aarch64/librknnrt.so" \
-  -o vendor/librknnrt.so.part &&
-  printf '%s  %s\n' 4b6cc575bedf8952b13db4b1190fa3b3d2ac213f00be774ff6ccd19d651970c0 vendor/librknnrt.so.part |
-  sha256sum -c - && mv vendor/librknnrt.so.part vendor/librknnrt.so
-```
-
-With the Python environment active, start the server from the repository root.
-
-```bash
-SHARP_BACKEND=rknn SHARP_CHECKPOINT=models/runtime.pt SHARP_NPU_CORE=parallel \
-  python -m uvicorn sharp_studio.server:app --host 0.0.0.0 --port 8765
-```
+The script creates `.venv`, installs the Python dependencies, downloads any missing models, verifies the RKNN runtime from Rockchip, and builds the web UI before starting the server. Later runs reuse the downloaded files and rebuild the UI only when its sources change. If `python3` points to a different version, set `SHARP_PYTHON=python3.12` or `SHARP_PYTHON=python3.11` when launching.
 
 Open `http://<board-ip>:8765/` in a WebGL 2 browser on the same trusted network. Upload a JPEG, PNG, or WebP, or select the built-in astronaut photo. Generate a scene, then drag to explore its depth. **Download preview (.splat)** saves the browser preview. **Download PLY** exports the full scene on demand.
 
@@ -91,7 +38,13 @@ Build on an **x86-64 Linux host** and copy the artifacts to the board, or build 
 
 ### Export ONNX and pack the CPU weights
 
-On the build machine, follow [Install the app](#install-the-app) and [Fetch the pinned ML-SHARP source](#fetch-the-pinned-ml-sharp-source). Use the active app environment for export.
+On the build machine, clone the repository and create a Python 3.11 or 3.12 environment for export.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
 
 ```bash
 mkdir -p models
@@ -106,7 +59,7 @@ python -m tools.pack_runtime
 
 ### Option A · Compile on x86-64 Linux
 
-Run the [RKNN compiler](#run-the-rknn-compiler) on the host. On the board, follow the quick start through [Build the web UI](#build-the-web-ui), skipping the Hugging Face download. Transfer the compiled models and CPU weights. Replace `user@rk3588` with the board's SSH address and adjust the checkout path if needed.
+Run the [RKNN compiler](#run-the-rknn-compiler) on the host. On the board, install the prerequisites and clone the repository from [Quick start](#quick-start-on-rk3588). Transfer the compiled models and CPU weights before running `./run.sh`. Replace `user@rk3588` with the board's SSH address and adjust the checkout path if needed.
 
 ```bash
 board=user@rk3588
@@ -114,11 +67,11 @@ tar -cf - models/runtime.pt models/rknn |
   ssh "$board" 'tar -xf - -C ~/sharp-studio-rk3588'
 ```
 
-On the board, [fetch the RKNN runtime and start the app](#fetch-the-rknn-runtime-and-start-the-app).
+On the board, run `./run.sh` from the checkout to use the transferred models.
 
 ### Option B · Compile directly on RK3588
 
-Run the [RKNN compiler](#run-the-rknn-compiler) on the board. Then [build the web UI](#build-the-web-ui) and [fetch the RKNN runtime and start the app](#fetch-the-rknn-runtime-and-start-the-app) using the app’s `.venv`.
+Run the [RKNN compiler](#run-the-rknn-compiler) on the board. Then run `./run.sh` from the checkout to start the app with the models you built.
 
 ### Run the RKNN compiler
 
@@ -152,6 +105,7 @@ sudo chown -R "$(id -u):$(id -g)" models/rknn
 | `frontend/` | React dashboard source |
 | `web/` | WebGL viewer, browser workflow, and sample photo |
 | `tools/` | ONNX export, CPU weight packaging, and RKNN compilation |
+| `third_party/ml-sharp/` | Pinned Apple ML-SHARP source and license notices |
 
 ## How it works
 
@@ -185,5 +139,7 @@ A separate browser verification packed the 19.2 MB preview in **0.5 s** after in
 ## Credits and terms
 
 This independent research port uses Apple's [ML-SHARP](https://github.com/apple-aiml-research/ml-sharp) model. Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement. The RKNN artifacts you build are model derivatives for research use. Changes include partitioning the patch and image transformers and compiling their weights and operators to FP16 for RK3588. See [the model license](LICENSE_MODEL) for the terms.
+
+The bundled ML-SHARP source is unchanged from [Apple’s pinned revision](https://github.com/apple-aiml-research/ml-sharp/tree/aed6527499ef91cba3b54c18d49a870f25947190). Its [software license](third_party/ml-sharp/LICENSE) and [third-party notices](third_party/ml-sharp/ACKNOWLEDGEMENTS) are included.
 
 The dashboard uses [shadcn/ui](https://github.com/shadcn-ui/ui), whose [license notice](docs/LICENSE-shadcn.md) is included.

@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKPOINT = ROOT / "models/sharp_2572gikvuh.pt"
-UPSTREAM = ROOT / ".upstream/ml-sharp/src"
+UPSTREAM = ROOT / "third_party/ml-sharp/src"
 SIZE = 1536
 SUPPORTED_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_PIXELS = 32_000_000
@@ -53,7 +53,7 @@ def model_sources():
     import sys
 
     if not UPSTREAM.is_dir():
-        raise RuntimeError("Fetch the pinned SHARP source using the README.")
+        raise RuntimeError("The bundled ML-SHARP source is missing. Restore third_party/ml-sharp from the repository.")
     sys.path.insert(0, str(UPSTREAM))
     try:
         yield
